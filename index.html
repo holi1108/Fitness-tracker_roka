@@ -357,6 +357,20 @@
             <input type="text" id="treadNote" placeholder="거리/시간 (예: 3km)">
             <button class="chip primary" onclick="saveTread()">완료</button>
           </div>
+          <div class="photo-upload-box" style="margin-top:10px; margin-bottom:0;">
+            <div class="photo-upload-row">
+              <span style="font-size:12px; font-weight:600;">🏃 오늘 달리기 인증 이미지</span>
+              <label class="chip" style="margin:0;">
+                사진 선택
+                <input type="file" id="runPhotoInput" accept="image/*" style="display:none;" onchange="handlePhotoSelect(this)">
+              </label>
+            </div>
+            <div class="photo-preview-wrap" id="photoPreviewWrap">
+              <img id="photoPreviewImg" class="photo-thumb" onclick="openModal(this.src)" alt="미리보기">
+              <div style="flex:1; font-size:12px; color:var(--muted);" id="photoPreviewText">인증 사진 저장됨 (눌러서 크게 보기)</div>
+              <button class="del-btn" onclick="clearTreadPhoto()">삭제</button>
+            </div>
+          </div>
         </div>
       </section>
     </div>
@@ -394,21 +408,6 @@
           </div>
         </div>
 
-        <div class="photo-upload-box">
-          <div class="photo-upload-row">
-            <span style="font-size:12px; font-weight:600;">🏃 3km 달리기 인증 이미지</span>
-            <label class="chip" style="margin:0;">
-              사진 선택
-              <input type="file" id="runPhotoInput" accept="image/*" style="display:none;" onchange="handlePhotoSelect(this)">
-            </label>
-          </div>
-          <div class="photo-preview-wrap" id="photoPreviewWrap">
-            <img id="photoPreviewImg" class="photo-thumb" onclick="openModal(this.src)" alt="미리보기">
-            <div style="flex:1; font-size:12px; color:var(--muted);" id="photoPreviewText">사진 선택됨 (눌러서 크게 보기)</div>
-            <button class="del-btn" onclick="clearSelectedPhoto()">삭제</button>
-          </div>
-        </div>
-
         <button class="chip primary" style="width:100%; padding:10px;" onclick="addTestRecord()">기록 저장 &amp; 등급 판정</button>
         <div class="hist-list" id="histList"></div>
       </section>
@@ -431,16 +430,14 @@ function kstDateStr(d = new Date()) {
 const TODAY = kstDateStr();
 document.getElementById('todayPill').textContent = TODAY;
 
-let pendingPhotoDataUrl = '';
-
 function openModal(src) {
   if (!src) return;
   document.getElementById('modalImg').src = src;
   document.getElementById('imgModal').classList.add('show');
 }
 
-function clearSelectedPhoto() {
-  pendingPhotoDataUrl = '';
+function clearTreadPhoto() {
+  localStorage.removeItem(`cf_daily_${TODAY}_tread_photo`);
   document.getElementById('runPhotoInput').value = '';
   document.getElementById('photoPreviewWrap').classList.remove('show');
   document.getElementById('photoPreviewImg').src = '';
@@ -462,9 +459,12 @@ function handlePhotoSelect(input) {
       const canvas = document.createElement('canvas');
       canvas.width = w; canvas.height = h;
       canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-      pendingPhotoDataUrl = canvas.toDataURL('image/jpeg', 0.65);
-      document.getElementById('photoPreviewImg').src = pendingPhotoDataUrl;
-      document.getElementById('photoPreviewText').textContent = '미리보기 준비 완료 (눌러서 크게 보기)';
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.65);
+      try {
+        localStorage.setItem(`cf_daily_${TODAY}_tread_photo`, dataUrl);
+      } catch {}
+      document.getElementById('photoPreviewImg').src = dataUrl;
+      document.getElementById('photoPreviewText').textContent = '오늘 인증 사진 저장됨 (눌러서 크게 보기)';
       document.getElementById('photoPreviewWrap').classList.add('show');
     };
     img.src = e.target.result;
@@ -497,6 +497,15 @@ function renderDaily() {
       if (tr.speed) document.getElementById('treadSpeed').value = tr.speed;
       if (tr.note) document.getElementById('treadNote').value = tr.note;
     } catch {}
+  }
+  const photoUrl = localStorage.getItem(`cf_daily_${TODAY}_tread_photo`);
+  if (photoUrl) {
+    document.getElementById('photoPreviewImg').src = photoUrl;
+    document.getElementById('photoPreviewText').textContent = '오늘 인증 사진 저장됨 (눌러서 크게 보기)';
+    document.getElementById('photoPreviewWrap').classList.add('show');
+  } else {
+    document.getElementById('photoPreviewWrap').classList.remove('show');
+    document.getElementById('photoPreviewImg').src = '';
   }
 }
 
@@ -598,22 +607,15 @@ function addTestRecord() {
   const min = Number(document.getElementById('inMin').value || 0);
   const sec = Number(document.getElementById('inSec').value || 0);
   const runSec = min * 60 + sec;
-  if (!push && !sit && !runSec && !pendingPhotoDataUrl) return;
+  if (!push && !sit && !runSec) return;
   const ts = Date.now();
-  try {
-    localStorage.setItem(`cf_testrec_${ts}`, JSON.stringify({
-      ts, date: TODAY, push, sit, runSec, photo: pendingPhotoDataUrl
-    }));
-  } catch {
-    localStorage.setItem(`cf_testrec_${ts}`, JSON.stringify({
-      ts, date: TODAY, push, sit, runSec, photo: ''
-    }));
-  }
+  localStorage.setItem(`cf_testrec_${ts}`, JSON.stringify({
+    ts, date: TODAY, push, sit, runSec
+  }));
   document.getElementById('inPush').value = '';
   document.getElementById('inSit').value = '';
   document.getElementById('inMin').value = '';
   document.getElementById('inSec').value = '';
-  clearSelectedPhoto();
   renderTests();
 }
 
